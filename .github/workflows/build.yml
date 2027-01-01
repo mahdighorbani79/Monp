@@ -1,0 +1,39 @@
+# This file belongs in the repository at .github/workflows/build.yml (once).
+# From then on, every StoreCard.zip that is uploaded becomes an APK under Releases, by itself.
+name: APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: apk
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Build the newest zip
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip=$(git -c core.quotePath=false log --name-only --diff-filter=AM --format= -- '*.zip' | while read -r f; do if [ -f "$f" ]; then echo "$f"; break; fi; done)
+          [ -z "$zip" ] || unzip -qo "$zip" -d from-zip
+          script=$(find from-zip . -name build-apk.sh 2>/dev/null | head -n 1)
+          if [ -z "$script" ]; then
+            echo "::notice::There is no project yet. Upload StoreCard.zip and the APK is built by itself."
+            exit 0
+          fi
+          echo "Building ${zip:-the files in the repository}"
+          bash "$script"
+          echo "made=yes" >> "$GITHUB_OUTPUT"
+      - if: steps.build.outputs.made == 'yes'
+        uses: actions/upload-artifact@v6
+        with:
+          name: StoreCard
+          path: StoreCard.apk
